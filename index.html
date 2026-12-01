@@ -269,32 +269,93 @@ dialog{border-radius:26px;background:rgba(255,255,255,.96)}
 /* page title becomes the hero bar */
 .phead{background:linear-gradient(120deg,#17134a,#3a2a80 60%,#724eae);border-radius:26px;padding:18px 24px;margin-bottom:16px;box-shadow:0 14px 30px rgba(40,30,110,.22)}
 .phead h1{color:#fff;font-size:28px}.phead p{color:#d6cff0;margin:3px 0 0}
-/* floating dock */
-#app{grid-template-columns:78px minmax(0,1fr);gap:18px;padding:16px;align-items:start}
-#app>header{top:16px;height:calc(100vh - 32px);border-radius:40px;padding:16px 0;align-items:center;gap:6px;overflow:visible;background:linear-gradient(180deg,#1b1650,#12103a);box-shadow:0 20px 40px rgba(25,21,78,.28)}
-#app>header #hdLogo{width:46px;height:46px;max-height:none;padding:5px;border-radius:16px;object-fit:cover;object-position:0 50%;margin:0 0 10px}
-#app>header nav{align-items:center;gap:6px;flex:0 0 auto}
-#app>header nav button{position:relative;width:46px;height:46px;padding:0;justify-content:center;border-radius:50%;font-size:0;gap:0;color:#b9b2e0;transition:transform .25s,background .25s}
-#app>header nav button::before{width:auto;font-size:17px;opacity:1}
-#app>header nav button:hover{transform:scale(1.08)}
-#app>header nav button.on{box-shadow:0 0 0 6px rgba(114,78,174,.25),0 8px 20px rgba(114,78,174,.5)}
-#app>header nav button::after,#app>header #logout::after,#app>header #refreshBtn::after{content:attr(data-tip);position:absolute;left:62px;top:50%;transform:translate(-8px,-50%);background:#0e0c2b;color:#fff;font:500 12px Inter,sans-serif;padding:5px 10px;border-radius:9px;white-space:nowrap;opacity:0;pointer-events:none;transition:.2s;z-index:50}
-#app>header nav button:hover::after,#app>header #logout:hover::after,#app>header #refreshBtn:hover::after{opacity:1;transform:translate(0,-50%)}
+/* ===== liquid-tab sidebar =====
+   Tweak colours / timing here. */
+:root{
+  --content-bg:#f4f1fb;          /* main panel colour; the active pill uses the same colour */
+  --sb-bg:linear-gradient(180deg,#1b1650,#12103a);
+  --nav-fg:#b9b2e0;              /* inactive icon + text */
+  --nav-fg-on:#19154E;           /* active icon + text */
+  --nav-hover:rgba(255,255,255,.08);
+  --focus:#ff9d5c;
+  --sb-w:248px;--sb-w-collapsed:78px;
+  --corner-r:22px;               /* radius of the concave (inverted) corners */
+  --nav-dur:450ms;               /* indicator slide time */
+  --nav-ease:cubic-bezier(.65,0,.35,1);
+  --nav-color-dur:300ms;         /* text / icon colour swap time */
+  --page-dur:300ms;              /* total page switch time (half out, half in) */
+  --page-half:calc(var(--page-dur) / 2);
+  --page-shift:12px;
+}
+#app{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0;padding:0;align-items:start;background:var(--content-bg)}
+#app>header{grid-column:1;position:sticky;top:0;height:100vh;width:var(--sb-w);z-index:20;border-radius:0;padding:18px 0 14px 14px;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:6px;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;background:var(--sb-bg);box-shadow:none;transition:width 320ms var(--nav-ease)}
+#app>header::-webkit-scrollbar{display:none}
+#app>header #hdLogo{width:calc(100% - 14px);height:auto;max-height:52px;object-fit:contain;background:#fff;border-radius:12px;padding:10px 12px;margin:0 14px 4px 0}
+#app>header #sbToggle{align-self:flex-end;width:28px;height:28px;padding:0;margin:0 14px 6px 0;border-radius:50%;background:rgba(255,255,255,.1);color:#d9d4f2;border:0;font-size:15px;line-height:1;display:grid;place-items:center;cursor:pointer;transition:background .2s,transform .3s}
+#app>header #sbToggle:hover{background:rgba(255,255,255,.2)}
+#app>header #sbToggle:focus-visible,#app>header nav button:focus-visible,#app>header #refreshBtn:focus-visible,#app>header #logout:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#app>header nav{flex:1 1 auto;display:block;margin:0;padding:0}
+/* the list is the positioning context for the single shared indicator */
+#app>header .nav-list{list-style:none;margin:0;padding:0;position:relative;display:flex;flex-direction:column;gap:6px}
+#app>header .nav-list li{position:relative;z-index:1;margin:0;padding:0}
+/* ONE shared highlight. JS only sets its transform (translateY) and height. */
+.nav-indicator{position:absolute;left:0;top:0;width:100%;height:44px;z-index:0;pointer-events:none;background:var(--content-bg);border-radius:999px 0 0 999px;will-change:transform;opacity:0;
+  transition:transform var(--nav-dur) var(--nav-ease),height var(--nav-dur) var(--nav-ease),width var(--nav-dur) var(--nav-ease)}
+.nav-indicator.no-anim{transition:none}
+/* concave corners: a square in the corner, painted with a radial gradient whose circle is centred on the pill side.
+   Outside the circle = content colour, inside = transparent (dark sidebar shows through) */
+.nav-indicator::before,.nav-indicator::after{content:"";position:absolute;right:0;width:var(--corner-r);height:var(--corner-r);pointer-events:none}
+.nav-indicator::before{top:calc(var(--corner-r) * -1);background:radial-gradient(circle at 0 0,transparent var(--corner-r),var(--content-bg) calc(var(--corner-r) + .5px))}
+.nav-indicator::after{bottom:calc(var(--corner-r) * -1);background:radial-gradient(circle at 0 100%,transparent var(--corner-r),var(--content-bg) calc(var(--corner-r) + .5px))}
+#app>header .nav-list button{position:relative;display:flex;align-items:center;gap:14px;width:calc(100% - 22px);height:44px;margin:0;padding:0 16px;border:0;border-radius:14px;background:transparent;color:var(--nav-fg);font:500 14px/1 Inter,sans-serif;text-align:left;white-space:nowrap;cursor:pointer;box-shadow:none;transform:none;transition:color var(--nav-color-dur) ease,background-color .2s}
+#app>header .nav-list button::before{display:inline-block;flex:none;width:22px;text-align:center;font-size:17px;opacity:1;transition:transform .2s ease}
+#app>header .nav-list button::after{display:none}
+#app>header .nav-list button:not(.on):hover{background:var(--nav-hover);color:#fff}
+#app>header .nav-list button:not(.on):hover::before{transform:translateX(3px)}
+#app>header .nav-list button.on{background:transparent;color:var(--nav-fg-on);box-shadow:none;font-weight:500}
 #app>header #who{display:none}
-#app>header #status{margin:auto 0 4px;font-size:9.5px;text-align:center;width:64px;line-height:1.2;order:8}
-#app>header #refreshBtn,#app>header #logout{position:relative;order:9;width:46px;height:46px;padding:0;margin:0;border-radius:50%;font-size:0;display:grid;place-items:center;text-align:center}
-#app>header #logout::before{content:"⎋";font-size:18px}#app>header #refreshBtn::before{content:"⟳";font-size:18px}
-#app>.wrap{padding:0;min-width:0}
-@media(max-height:760px){#app>header nav button{width:40px;height:40px}#app>header nav{gap:2px}}
+#app>header #status{margin:0 22px 4px 16px;font-size:11.5px;line-height:1.2;order:8}
+#app>header #refreshBtn,#app>header #logout{position:relative;order:9;display:flex;align-items:center;gap:14px;width:calc(100% - 22px);height:40px;margin:0;padding:0 16px;border:0;border-radius:14px;background:transparent;color:var(--nav-fg);font:500 13.5px/1 Inter,sans-serif;text-align:left;white-space:nowrap;cursor:pointer;transition:background .2s,color .2s}
+#app>header #refreshBtn:hover,#app>header #logout:hover{background:var(--nav-hover);color:#fff}
+#app>header #logout::after,#app>header #refreshBtn::after{display:none}
+#app>header #logout::before,#app>header #refreshBtn::before{display:inline-block;flex:none;width:22px;text-align:center;font-size:17px}
+#app>header #logout::before{content:"⎋"}#app>header #refreshBtn::before{content:"⟳"}
+#app>.wrap{grid-column:2;min-width:0;max-width:none;width:100%;margin:0;padding:22px 28px;min-height:100vh;background:radial-gradient(700px 520px at 100% 100%,#ffe5d6 0,transparent 60%),var(--content-bg)}
+/* collapsed (icons only) */
+@media(min-width:861px){
+ #app.sb-collapsed>header{width:var(--sb-w-collapsed)}
+ #app.sb-collapsed #hdLogo{width:46px;height:46px;max-height:none;padding:5px;border-radius:16px;object-fit:cover;object-position:0 50%;margin:0 0 4px 9px}
+ #app.sb-collapsed #sbToggle{align-self:flex-start;margin:0 0 6px 18px;transform:rotate(180deg)}
+ #app.sb-collapsed .nav-list button,#app.sb-collapsed #refreshBtn,#app.sb-collapsed #logout{font-size:0;gap:0;padding:0;justify-content:center;width:calc(100% - 20px)}
+ #app.sb-collapsed #status{font-size:9px;margin:0 6px 4px 0;text-align:center}
+}
+/* page switch: old content fades/slides out, new content fades/slides in. opacity + transform only */
+.sec.on{animation:none}
+.sec.leaving{animation:pgOut var(--page-half) ease-in both}
+.sec.entering{animation:pgIn var(--page-half) ease-out both}
+@keyframes pgOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(calc(var(--page-shift) * -1))}}
+@keyframes pgIn{from{opacity:0;transform:translateY(var(--page-shift))}to{opacity:1;transform:none}}
 @media(max-width:860px){
- #app{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px}
- #app>.wrap{overflow-x:hidden}
+ #app{grid-template-columns:minmax(0,1fr);align-content:start}
+ #app>header{grid-column:1;width:auto;height:auto;position:sticky;top:0;flex-direction:row;flex-wrap:wrap;align-items:center;padding:8px 10px;gap:6px;overflow:visible;transition:none}
+ #app>header #hdLogo{width:auto;height:30px;max-height:none;padding:4px 8px;margin:0}
+ #app>header #sbToggle{display:none}
+ #app>header nav{order:5;flex:1 1 100%;overflow-x:auto;scrollbar-width:none}
+ #app>header nav::-webkit-scrollbar{display:none}
+ #app>header .nav-list{flex-direction:row;gap:4px;width:max-content;min-width:100%}
+ #app>header .nav-list li{flex:none}
+ #app>header .nav-list button{width:auto;height:38px;padding:0 14px;border-radius:999px}
+ .nav-indicator{border-radius:999px;top:0;left:0;width:auto}
+ .nav-indicator::before,.nav-indicator::after{display:none}
+ #app>header #status{margin:0;order:3;flex:1;font-size:11px}
+ #app>header #refreshBtn,#app>header #logout{width:38px;height:38px;padding:0;font-size:0;justify-content:center;gap:0;border-radius:50%;background:rgba(255,255,255,.1)}
+ #app>.wrap{grid-column:1;padding:14px 12px;min-height:0;overflow-x:hidden}
  .phead{padding:14px 18px}.phead h1{font-size:24px}
- #app>header{position:sticky;top:8px;height:auto;border-radius:26px;flex-direction:row;flex-wrap:wrap;justify-content:center;padding:8px;gap:6px}
- #app>header #hdLogo{margin:0}
- #app>header nav{flex-direction:row;overflow-x:auto;flex:1 1 100%;order:5;justify-content:flex-start}
- #app>header nav button::after,#app>header #logout::after,#app>header #refreshBtn::after{display:none}
- #app>header #status{margin:0;order:3;width:auto}
+}
+@media(max-height:700px){#app>header .nav-list button{height:40px}}
+@media(prefers-reduced-motion:reduce){
+ .nav-indicator,#app>header,#app>header .nav-list button,#app>header .nav-list button::before{transition:none!important}
+ .sec.leaving,.sec.entering{animation:none!important}
 }
 /* intro splash */
 #intro{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:radial-gradient(circle,#2a2370,#120f3a 70%);transition:opacity .7s .2s,visibility 0s .9s;pointer-events:none}
@@ -344,20 +405,23 @@ dialog{border-radius:26px;background:rgba(255,255,255,.96)}
 <div id="app" style="display:none">
   <header>
     <img id="hdLogo" alt="">
-    <nav>
-      <button data-t="dash">Dashboard</button>
-      <button data-t="att" class="on">Attendance</button>
-      <button data-t="emp">Employees</button>
-      <button data-t="pay">Payslips</button>
-      <button data-t="pf">PF</button>
-      <button data-t="my">My attendance</button>
-      <button data-t="req">My requests</button>
-      <button data-t="mypay">My payslips</button>
-      <button data-t="prof">My profile</button>
-      <button data-t="cal">Team calendar</button>
-      <button data-t="appr" id="apprTab">Approvals</button>
-      <button data-t="aud">Audit log</button>
-      <button data-t="set">Settings</button>
+    <button id="sbToggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">‹</button>
+    <nav aria-label="Main navigation">
+      <ul class="nav-list">
+        <li><button data-t="dash">Dashboard</button></li>
+        <li><button data-t="att" class="on">Attendance</button></li>
+        <li><button data-t="emp">Employees</button></li>
+        <li><button data-t="pay">Payslips</button></li>
+        <li><button data-t="pf">PF</button></li>
+        <li><button data-t="my">My attendance</button></li>
+        <li><button data-t="req">My requests</button></li>
+        <li><button data-t="mypay">My payslips</button></li>
+        <li><button data-t="prof">My profile</button></li>
+        <li><button data-t="cal">Team calendar</button></li>
+        <li><button data-t="appr" id="apprTab">Approvals</button></li>
+        <li><button data-t="aud">Audit log</button></li>
+        <li><button data-t="set">Settings</button></li>
+      </ul>
     </nav>
     <span id="who" class="msg" style="margin:0 8px"></span><span id="status"></span>
     <button id="refreshBtn" style="display:none" data-tip="Refresh">Refresh</button> <button id="logout" data-tip="Sign out">Sign out</button>
@@ -945,16 +1009,68 @@ function payLive(e,mk){
 }
 
 /* ---------- tabs ---------- */
-function tips(){document.querySelectorAll('nav button').forEach(b=>{b.dataset.tip=b.textContent.trim();});}
+function tips(){const col=$('app').classList.contains('sb-collapsed');document.querySelectorAll('nav button').forEach(b=>{const t=b.textContent.trim();b.dataset.tip=t;b.setAttribute('aria-label',t);if(col)b.title=t;else b.removeAttribute('title');});}
 function countUp(root){if(!root)return;root.querySelectorAll('.cards b,.ast b').forEach(e=>{const m=e.textContent.trim().match(/^[\d,]+$/);if(!m)return;const to=+e.textContent.replace(/,/g,''),t0=performance.now();if(!to)return;const f=n=>{const p=Math.min(1,(n-t0)/900);e.textContent=Math.round(to*(1-Math.pow(1-p,3))).toLocaleString('en-IN');if(p<1)requestAnimationFrame(f);else e.textContent=m[0];};requestAnimationFrame(f);});}
 function tab(t){
-  if(forceChange)t='prof';curTab=t;tips();setTimeout(()=>countUp(document.getElementById('s-'+curTab)),40);
+  if(forceChange)t='prof';const same=(t===curTab);curTab=t;tips();setTimeout(()=>countUp(document.getElementById('s-'+curTab)),40);
   {const PT={dash:['Dashboard','Overview of people, requests and payroll'],att:['Attendance','Click a cell to cycle · click a day number to mark everyone present · right-click for a remark'],emp:['Employees','Employee records, logins and salary structure'],pay:['Payslips','Generate, release and lock monthly payroll'],pf:['Provident Fund','EPF / EPS / EDLI statement, ECR and challan'],my:['My attendance',''],req:['My requests','Leave, corrections and resignation'],mypay:['My payslips',''],prof:['My profile',''],cal:['Team calendar','Who is on leave and holidays'],appr:['Approvals','Requests waiting for your decision'],aud:['Audit log','Every change made in the portal'],set:['Settings','Company, holidays, PF and policies']}[t]||[t,''];$('pgT').textContent=PT[0];$('pgS').textContent=PT[1];}
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+t));
+  navActivate(t,same);swapSection(t,same);
   if(t==='att')renderAtt();if(t==='emp')renderEmp();if(t==='pay')renderPay();if(t==='set')renderSet();if(t==='my')renderMy();if(t==='req')renderReq();if(t==='mypay')renderMyPay();if(t==='prof')renderProf();if(t==='appr')renderAppr();if(t==='dash')renderDash();if(t==='pf')renderPF();if(t==='cal')renderCal();if(t==='aud')renderAud();
 }
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+/* ---------- liquid nav: routing, shared indicator, page swap ---------- */
+const ROUTE={dash:'dashboard',att:'attendance',emp:'employees',pay:'payslips',pf:'pf',my:'my-attendance',req:'my-requests',mypay:'my-payslips',prof:'my-profile',cal:'team-calendar',appr:'approvals',aud:'audit-log',set:'settings'};
+const ROUTE_REV=Object.fromEntries(Object.entries(ROUTE).map(([k,v])=>[v,k]));
+const RM=window.matchMedia('(prefers-reduced-motion: reduce)'),MOBILE=window.matchMedia('(max-width:860px)');
+const NAVUL=document.querySelector('#app>header .nav-list');
+const IND=document.createElement('span');IND.className='nav-indicator no-anim';IND.setAttribute('aria-hidden','true');NAVUL.insertBefore(IND,NAVUL.firstChild);
+function cssMs(v,d){const x=getComputedStyle(document.documentElement).getPropertyValue(v).trim();const n=parseFloat(x);return isNaN(n)?d:(/ms$/.test(x)?n:/s$/.test(x)?n*1000:n);}
+function navHash(){return ROUTE_REV[(location.hash||'').replace(/^#\/?/,'')]||null;}
+function navAllowed(t){const b=NAVUL.querySelector('button[data-t="'+t+'"]');return !!b&&b.style.display!=='none';}
+/* How the indicator is positioned:
+   - each <li> is a full-width row inside .nav-list (position:relative), so li.offsetTop = distance from the top of the list
+     and li.offsetHeight = the row height. Hidden rows (display:none) are skipped automatically by the browser.
+   - the indicator is moved with translateY(offsetTop) and sized with height=offsetHeight, so only transform + height animate.
+   - on phones the list is a horizontal strip, so offsetLeft / offsetWidth are used instead (translateX + width). */
+let navFirst=true;
+function navPlace(animate){
+  const b=NAVUL.querySelector('button.on');
+  if(!b||!b.parentElement.offsetHeight){IND.style.opacity='0';return;}
+  const li=b.parentElement,still=!animate||RM.matches;
+  if(still)IND.classList.add('no-anim');
+  if(MOBILE.matches){IND.style.width=li.offsetWidth+'px';IND.style.height=li.offsetHeight+'px';IND.style.transform='translate('+li.offsetLeft+'px,'+li.offsetTop+'px)';}
+  else{IND.style.width='';IND.style.height=li.offsetHeight+'px';IND.style.transform='translateY('+li.offsetTop+'px)';}
+  IND.style.opacity='1';
+  if(still){void IND.offsetWidth;IND.classList.remove('no-anim');}
+}
+function navActivate(t,same){
+  NAVUL.querySelectorAll('button').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  navPlace(!navFirst&&!same);navFirst=false;
+  const h='#'+ROUTE[t];if(location.hash!==h)location.hash=h;   /* hash routing: Back / Forward fire hashchange */
+  const on=NAVUL.querySelector('button.on');if(on&&MOBILE.matches)on.scrollIntoView({inline:'center',block:'nearest',behavior:RM.matches?'auto':'smooth'});
+}
+let swapT=0,swapT2=0,swapFirst=true;
+function swapSection(t,same){
+  const secs=[...document.querySelectorAll('.sec')],next=document.getElementById('s-'+t);
+  clearTimeout(swapT);clearTimeout(swapT2);secs.forEach(s=>s.classList.remove('leaving','entering'));
+  const cur=secs.filter(s=>s!==next&&s.classList.contains('on'));
+  if(same||swapFirst||RM.matches||!cur.length){swapFirst=false;secs.forEach(s=>s.classList.toggle('on',s===next));return;}
+  const half=cssMs('--page-dur',300)/2;
+  cur.forEach(s=>s.classList.add('leaving'));                      /* old page: fade + slide out */
+  swapT=setTimeout(()=>{cur.forEach(s=>s.classList.remove('on','leaving'));next.classList.add('on','entering');   /* new page: fade + slide in */
+    swapT2=setTimeout(()=>next.classList.remove('entering'),half+30);},half);
+}
+NAVUL.querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+NAVUL.addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const bs=[...NAVUL.querySelectorAll('button')].filter(b=>b.style.display!=='none');const i=bs.indexOf(document.activeElement);if(i<0)return;e.preventDefault();bs[(i+(e.key==='ArrowDown'?1:bs.length-1))%bs.length].focus();});
+window.addEventListener('hashchange',()=>{const t=navHash();if($('app').style.display!=='none'&&t&&t!==curTab&&navAllowed(t))tab(t);});
+window.addEventListener('resize',()=>navPlace(false));
+if(window.ResizeObserver)new ResizeObserver(()=>navPlace(false)).observe(NAVUL);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>navPlace(false));
+/* collapse / expand */
+function sbSet(c,save){$('app').classList.toggle('sb-collapsed',c);const t=$('sbToggle');t.setAttribute('aria-expanded',String(!c));t.setAttribute('aria-label',c?'Expand sidebar':'Collapse sidebar');t.title=c?'Expand sidebar':'Collapse sidebar';tips();
+  if(save){try{localStorage.setItem('fyn_sb',c?'1':'0');}catch(e){}}navPlace(false);setTimeout(()=>navPlace(false),360);}
+$('sbToggle').onclick=()=>sbSet(!$('app').classList.contains('sb-collapsed'),true);
+try{if(localStorage.getItem('fyn_sb')==='1')sbSet(true,false);}catch(e){}
+document.querySelector('#app>header').addEventListener('transitionend',e=>{if(e.propertyName==='width')navPlace(false);});
 
 /* ---------- attendance grid ---------- */
 let attMonth=ymOf(new Date());
@@ -2081,12 +2197,12 @@ function start(){
   $('login').style.display='none';$('app').style.display='';
   const mgr=role==='admin'||isMgr(me);
   const show=role==='admin'?['dash','att','emp','pay','pf','cal','appr','aud','set']:['my','req','mypay','prof'].concat(isMgr(me)?['cal','appr']:[]).filter(t=>!(t==='my'&&noAtt(eById(me)||{})));
-  document.querySelectorAll('nav button').forEach(b=>b.style.display=show.includes(b.dataset.t)?'':'none');
+  document.querySelectorAll('nav button').forEach(b=>{const v=show.includes(b.dataset.t);b.style.display=v?'':'none';b.parentElement.style.display=v?'':'none';});
   $('apprTab').textContent=role==='admin'?'Requests':'Approvals';$('apprH').textContent=role==='admin'?'Employee requests':'Team approvals';
   $('refreshBtn').style.display='';updApprBadge();
   $('who').textContent=role==='admin'?'HR / Admin':((eById(me)||{}).name||'')+' · '+me;
   if(dirty){setStatus('Unsaved changes…','');save();}else setStatus(mode==='demo'?'Demo mode':'Loaded ✓',mode==='demo'?'':'ok');
-  tab(show[0]);
+  {const h0=navHash();tab(h0&&show.includes(h0)?h0:show[0]);}
 }
 })();
 </script>
