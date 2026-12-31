@@ -384,11 +384,30 @@ dialog{border-radius:26px;background:rgba(255,255,255,.96)}
 #uMenu button:hover{background:#F6F4FF;color:#724EAE}
 #uMenu button.out{color:#c0392b}#uMenu button.out:hover{background:#fdecea;color:#c0392b}
 @media(max-width:720px){.utx,.ucv{display:none}#uBtn{padding:4px}.uav{width:36px;height:36px}}
+
+/* payslip QR + public verify page */
+.slip .qrb{position:absolute;right:52px;bottom:84px;width:124px;text-align:center}
+.slip .qrb img{width:118px;height:118px;display:block;margin:0 auto}
+.slip .qrb div{font:600 9px Arial,Helvetica,sans-serif;color:#333;margin-top:3px;line-height:1.25}
+.slip .qrn{position:absolute;left:52px;bottom:96px;width:470px;font:10.5px/1.55 Arial,Helvetica,sans-serif;color:#444}
+body.verifying #login,body.verifying #app,body.verifying #intro{display:none!important}
+#verifyView{display:none;min-height:100vh;padding:24px 14px;align-items:center;justify-content:center;background:radial-gradient(900px 600px at 8% 0,#e9e2fb 0,transparent 60%),radial-gradient(800px 600px at 100% 100%,#ffe5d6 0,transparent 55%),#f4f1fb}
+body.verifying #verifyView{display:flex}
+.vcard{width:100%;max-width:440px;background:rgba(255,255,255,.9);border:1px solid #fff;border-radius:28px;box-shadow:0 20px 50px rgba(25,21,78,.14);padding:26px 24px 22px;font-family:Inter,sans-serif;color:#1E1933}
+.vcard .vlogo{height:40px;display:block;margin:0 auto 18px}
+.vcard .vst{border-radius:18px;padding:16px 14px;text-align:center;font-weight:700;font-size:17px;margin-bottom:16px}
+.vcard .vst small{display:block;font-weight:500;font-size:12.5px;margin-top:4px;opacity:.85}
+.vcard .vst.ok{background:#e6f6ec;color:#146c3a}.vcard .vst.bad{background:#fdecea;color:#a3261b}.vcard .vst.wait{background:#f1eefb;color:#4c3a86}
+.vcard table{width:100%;border-collapse:collapse;font-size:14px}
+.vcard td{padding:9px 4px;border-bottom:1px solid #ece8f7}.vcard td:first-child{color:#6b7487}.vcard td:last-child{text-align:right;font-weight:600}
+.vcard tr.net td{border-bottom:0;font-size:16px;color:#19154E}
+.vcard .vnote{margin:14px 2px 0;font-size:12px;line-height:1.5;color:#6b7487;text-align:center}
 </style>
 </head>
 <body>
 
 <div id="intro"><img id="introLogo" alt=""></div>
+<div id="verifyView"><div class="vcard" id="vBox"></div></div>
 <div id="login" class="loginwrap">
   <div class="logincard">
     <img id="lgLogo" alt="">
@@ -599,6 +618,9 @@ dialog{border-radius:26px;background:rgba(255,255,255,.96)}
             <div class="row"><button id="bkDl" type="button">Download backup</button><label class="btn" style="margin:0"><span style="font-weight:600;color:var(--mute)">Restore from file:</span></label><input type="file" id="bkFile" accept=".json" style="flex:1;width:auto"></div>
             <div class="msg" id="bkMsg"></div>
             <div class="msg">The backup is encrypted with the admin password. Download one after each payroll.</div>
+          </div>
+          <div class="card"><h2>Payslip QR verification</h2>
+            <div id="qrInfo" class="msg" style="margin:0"></div>
           </div>
           <div class="card"><h2>Connection</h2>
             <div id="connInfo" class="msg" style="margin:0 0 8px"></div>
@@ -836,6 +858,7 @@ async function save(){
   if(saving){again=true;return;}
   saving=true;dirty=false;setStatus('Saving…','');
   try{
+    if(role==='admin'&&SKkey){try{await signAll();}catch(e){}}
     if(mode==='demo'){localStorage.setItem('hr_demo',JSON.stringify(D));}
     else{
       if(!dekRaw)await newDek();
@@ -862,30 +885,30 @@ async function dekImport(raw){return crypto.subtle.importKey('raw',raw,'AES-GCM'
 async function wrapMake(pw,raw){const sl=b64(crypto.getRandomValues(new Uint8Array(16)));return encObj(await getKey(pw,sl),sl,{k:b64(raw)});}
 async function wrapOpen(pw,w){const o=await decObj(await getKey(pw,w.salt),w);return unb64(o.k);}
 async function newDek(){dekRaw=crypto.getRandomValues(new Uint8Array(32));dekKey=await dekImport(dekRaw);WR=WR||{};WR[ADM]=await wrapMake(PW,dekRaw);}
-async function encData(obj){const o=await encObj(dekKey,'',obj);return {v:2,iv:o.iv,ct:o.ct,wraps:WR};}
+async function encData(obj){const o=await encObj(dekKey,'',obj);return {v:2,iv:o.iv,ct:o.ct,wraps:WR,vk:VK||undefined,sk:SKW||undefined};}
 const hasLogin=e=>mode==='demo'?!!((D.demoPw||{})[e.id]):!!WR[e.id];
 function noAtt(e){return (D.settings.noAttDepts||[]).some(x=>String(x).trim().toLowerCase()===String(e.dept||'').trim().toLowerCase());}
 const byId=(a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true,sensitivity:'base'});
 function norm(){D.settings.pf=Object.assign({on:false,from:'',heads:'Basic',ceil:[{from:'2014-09-01',amt:15000},{from:'2026-09-17',amt:25000}],ee:12,eps:8.33,edli:0.5,adm:0.5,admMin:500},D.settings.pf||{});D.pfOv=D.pfOv||{};D.pfPaid=D.pfPaid||{};D.employees.sort(byId);D.settings.noAttDepts=D.settings.noAttDepts||['Board of Members'];D.notes=D.notes||{};D.requests=D.requests||[];D.pub=D.pub||{};D.holidays=D.holidays||[];D.locked=D.locked||{};D.snap=D.snap||{};D.audit=D.audit||[];hsKey=null;D.offer=Object.assign(defOffer(),D.offer||{});ensureLists();}
 async function loadRemote(){
   const f=await gh.get();
-  if(!f){D=blank();WR={};sha=null;await newDek();dirty=true;return;}
+  if(!f){D=blank();WR={};sha=null;await newDek();await sigLoad(null);dirty=true;return;}
   const o=JSON.parse(f.text);sha=f.sha;
   if(o.v===2){
     WR=o.wraps||{};
     try{dekRaw=await wrapOpen(PW,WR[ADM]);}catch(e){throw new Error('Data file could not be decrypted with this password');}
-    dekKey=await dekImport(dekRaw);D=await decObj(dekKey,o);
+    dekKey=await dekImport(dekRaw);D=await decObj(dekKey,o);await sigLoad(o);
   }else{ // older single-password format: convert on next save
     saltB=o.salt;key=await getKey(PW,saltB);
     try{D=await decObj(key,o);}catch(e){throw new Error('Data file could not be decrypted with this password');}
-    WR={};await newDek();dirty=true;
+    WR={};await newDek();await sigLoad(o);dirty=true;
   }
 }
 /* employees / managers write through a fresh read-modify-write so concurrent users never overwrite each other */
 async function withFresh(fn,wr){
   for(let i=0;i<5;i++){
     const f=await gh.get();if(!f)throw new Error('Data file not found');
-    const o=JSON.parse(f.text);sha=f.sha;WR=o.wraps||{};D=await decObj(dekKey,o);norm();
+    const o=JSON.parse(f.text);sha=f.sha;WR=o.wraps||{};VK=o.vk||null;SKW=o.sk||null;D=await decObj(dekKey,o);norm();
     if(wr)WR[wr[0]]=wr[1];
     fn(D);D.tok=token;
     try{sha=await gh.put(JSON.stringify(await encData(D)));return;}catch(e){if(!e.conflict)throw e;}
@@ -903,6 +926,103 @@ async function reloadFresh(){
 }
 
 /* ---------- login ---------- */
+/* ---------- payslip QR: digital signature ----------
+   HR holds a private signing key (kept encrypted with the admin password, never visible to employees).
+   Each payslip QR = link to this site + payslip figures + signature. The public key is published in the data file,
+   so anyone can verify a scanned slip without logging in, and any change to the figures breaks the signature. */
+let VK=null,SKW=null,SKkey=null,SKjwk=null;const QRC={};
+const b64u=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=s=>unb64(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4));
+const ECP={name:'ECDSA',namedCurve:'P-256'},ECS={name:'ECDSA',hash:'SHA-256'};
+async function wrapSk(pw){const sl=b64(crypto.getRandomValues(new Uint8Array(16)));return encObj(await getKey(pw,sl),sl,SKjwk);}
+async function sigLoad(o){
+  VK=(o&&o.vk)||null;SKW=(o&&o.sk)||null;SKkey=null;SKjwk=null;
+  try{
+    const gen=async()=>{const kp=await crypto.subtle.generateKey(ECP,true,['sign','verify']);return {pub:await crypto.subtle.exportKey('jwk',kp.publicKey),priv:await crypto.subtle.exportKey('jwk',kp.privateKey)};};
+    if(mode==='demo'){
+      let d=null;try{d=JSON.parse(localStorage.getItem('hr_demo_sig')||'null');}catch(e){}
+      if(!d){d=await gen();localStorage.setItem('hr_demo_sig',JSON.stringify(d));}
+      VK=d.pub;SKjwk=d.priv;
+    }else if(SKW&&VK){SKjwk=await decObj(await getKey(PW,SKW.salt),SKW);}
+    else{const d=await gen();VK=d.pub;SKjwk=d.priv;SKW=await wrapSk(PW);dirty=true;}   /* first run: create the key pair */
+    SKkey=await crypto.subtle.importKey('jwk',SKjwk,ECP,false,['sign']);
+  }catch(e){SKkey=null;}
+}
+const sigSign=async pl=>b64u(new Uint8Array(await crypto.subtle.sign(ECS,SKkey,TE.encode(pl))));
+const qrPayload=(e,mk,p)=>b64u(TE.encode(JSON.stringify({i:e.id,n:e.name,m:mk,g:p.gross,d:p.td,p:p.net})));
+const vBase=()=>CFG&&CFG.owner?`https://${CFG.owner.toLowerCase()}.github.io/${CFG.repo}/`:location.href.split('#')[0];
+/* HR: (re)sign every released payslip whenever data is saved, so employees can download slips that carry a QR */
+async function signAll(){
+  D.qs=D.qs||{};
+  for(const mk of Object.keys(D.pub||{})){
+    if(!D.pub[mk])continue;
+    for(const e of D.employees){
+      const p=pay(e,mk);if(!p.c.joined)continue;
+      const pl=qrPayload(e,mk,p),k=e.id+'|'+mk,o=D.qs[k];
+      if(o&&o.p===pl)continue;
+      D.qs[k]={p:pl,s:await sigSign(pl)};
+    }
+  }
+}
+let qrLoading=null;
+function loadQr(){
+  if(window.qrcode)return Promise.resolve();
+  if(qrLoading)return qrLoading;
+  const urls=['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js','https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'];
+  return qrLoading=new Promise((res,rej)=>{
+    const t=i=>{
+      if(i>=urls.length){qrLoading=null;return rej(new Error('Could not load the QR library (check internet)'));}
+      const sc=document.createElement('script');sc.src=urls[i];sc.integrity='sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';sc.crossOrigin='anonymous';
+      sc.onload=()=>window.qrcode?res():t(i+1);sc.onerror=()=>{sc.remove();t(i+1);};document.head.appendChild(sc);
+    };t(0);
+  });
+}
+function qrImg(url){const q=qrcode(0,'M');q.addData(url);q.make();return q.createDataURL(5,2);}
+async function qrPrep(e,mk){
+  const k=e.id+'|'+mk;QRC[k]=null;
+  const p=pay(e,mk);if(!p.c.joined)return;
+  const pl=qrPayload(e,mk,p),st=(D.qs||{})[k];let s=null;
+  if(st&&st.p===pl)s=st.s;else if(SKkey)s=await sigSign(pl);
+  if(!s)return;
+  await loadQr();QRC[k]=qrImg(vBase()+'#v='+pl+'.'+s);
+}
+function qrBlock(e,mk){
+  const u=QRC[e.id+'|'+mk];if(!u)return '';
+  return `<div class="qrn"><b>Verify this payslip</b><br>Scan the QR code to confirm that the salary details on this payslip were issued by ${esc(D.company.short)} and have not been altered.</div><div class="qrb"><img src="${u}"><div>Scan to verify<br>authenticity</div></div>`;
+}
+async function renderQrInfo(){
+  const b=$('qrInfo');if(!b)return;
+  if(!VK){b.textContent='Not active yet — the signing key is created the first time HR signs in.';return;}
+  const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',TE.encode(VK.x+VK.y)))].slice(0,4).map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+  b.innerHTML='Active — every payslip PDF carries a digitally signed QR code. Scanning it opens a page on this site that checks the signature and shows the figures HR issued. Key ID: <b>'+h+'</b>.'+(SKkey?'':' (Signing is unavailable in this session.)');
+}
+/* public verify page: opened from the QR, no login */
+async function runVerify(pl,sg){
+  const box=$('vBox'),hd=`<img class="vlogo" src="${LOGO_TOP}" alt="">`;
+  const show=(cls,t,sub,rows)=>{box.innerHTML=hd+`<div class="vst ${cls}">${t}<small>${sub||''}</small></div>`+(rows?`<table>${rows}</table><div class="vnote">Compare these figures with the payslip you hold. If anything differs, the payslip is not genuine.</div>`:'');};
+  show('wait','Checking payslip…','');
+  try{
+    let pub=null;
+    if(CFG&&CFG.path){const f=await gh.getStatic();if(f)pub=(JSON.parse(f.text)||{}).vk;}
+    else{try{pub=(JSON.parse(localStorage.getItem('hr_demo_sig')||'null')||{}).pub;}catch(e){}}
+    if(!pub)throw new Error('Verification key not available');
+    const key=await crypto.subtle.importKey('jwk',pub,ECP,false,['verify']);
+    const ok=await crypto.subtle.verify(ECS,key,unb64u(sg),TE.encode(pl));
+    if(!ok){show('bad','Not verified','This QR code was not issued by Fynaptic Solutions HR, or the payslip details have been altered.');return;}
+    const d=JSON.parse(TD.decode(unb64u(pl))),mk=d.m;
+    const row=(a,b,c)=>`<tr${c?' class="'+c+'"':''}><td>${a}</td><td>${b}</td></tr>`;
+    show('ok','Genuine payslip ✓','Digitally signed by Fynaptic Solutions HR',
+      row('Employee',esc(d.n))+row('Employee ID',esc(d.i))+row('Month',esc(monthName(mk)+' '+mk.slice(0,4)))+row('Gross salary','₹ '+inr(d.g))+row('Total deductions','₹ '+inr(d.d))+row('Net pay','₹ '+inr(d.p),'net'));
+  }catch(e){show('bad','Could not verify',esc(e.message||'Please try again in a moment.'));}
+}
+function initVerify(){
+  const m=/^#v=([\w-]+)\.([\w-]+)$/.exec(location.hash);
+  if(!m)return;
+  document.body.classList.add('verifying');runVerify(m[1],m[2]);
+}
+window.addEventListener('hashchange',()=>{if(/^#v=/.test(location.hash))location.reload();});
+
+
 const configured=!!(CFG&&CFG.owner&&CFG.token);
 $('cfgMsg').textContent=configured?'Sign in with your Employee ID and password. HR: username admin.':'GitHub storage is not configured yet. Open setup.html to create config.js.';
 if(!configured)$('demoWrap').style.display='';
@@ -915,7 +1035,7 @@ async function empLogin(un,pw){
   const wid=Object.keys(o.wraps).find(k=>k!==ADM&&k.toLowerCase()===un.toLowerCase());
   if(!wid)throw new Error('Login is not enabled for this ID — please contact HR.');
   let raw;try{raw=await wrapOpen(pw,o.wraps[wid]);}catch(e){throw new Error('Invalid ID or password');}
-  dekRaw=raw;dekKey=await dekImport(raw);WR=o.wraps;sha=f.sha;D=await decObj(dekKey,o);
+  dekRaw=raw;dekKey=await dekImport(raw);WR=o.wraps;VK=o.vk||null;SKW=o.sk||null;sha=f.sha;D=await decObj(dekKey,o);
   token=D.tok||null;role='emp';me=wid;
   const e=D.employees.find(x=>x.id===wid);if(!e)throw new Error('Employee record not found — contact HR.');
   forceChange=!!e.pwTemp;
@@ -1523,6 +1643,7 @@ function slipHTML(e,mk,slipDate){
    </div>
    <div class="dp"><div><b>Date</b>: ${esc(dmy(slipDate))}</div><div><b>Place</b>: ${esc(co.place)}</div></div>
    <div class="wmk"><div>${wmSpans(e,mk)}</div></div>
+   ${qrBlock(e,mk)}
    <div class="band"></div></div>`;
 }
 function wmSpans(e,mk){
@@ -1540,6 +1661,7 @@ async function makePDF(list,name,mkOv,sdOv){
   $('bulkBtn').disabled=true;
   try{
     for(let k=0;k<list.length;k++){
+      try{await qrPrep(list[k],mk);}catch(e){}
       stage.innerHTML=slipHTML(list[k],mk,sd);
       const el=stage.firstElementChild;
       await Promise.all([...el.querySelectorAll('img')].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;})));
@@ -1568,7 +1690,7 @@ function renderSet(){
   $('ofName').value=o.signName;$('ofCo').value=o.signCo;$('ofMob').value=o.signMob;$('ofMail').value=o.signMail;
   $('exR').value=o.exRelieve;$('exE').value=o.exExp;$('exI').value=o.exIntern;
   $('ofSigImg').style.display=o.sig?'':'none';if(o.sig)$('ofSigImg').src=o.sig;
-  renderLists();renderHol();renderPFSet();
+  renderLists();renderHol();renderPFSet();renderQrInfo();
 }
 function renderLists(){
   const mk=(kind,box)=>{const used=x=>D.employees.filter(e=>(kind==='depts'?e.dept:e.desig)===x).length;
@@ -1621,7 +1743,7 @@ $('npwBtn').onclick=async()=>{
     const tokSalt=b64(crypto.getRandomValues(new Uint8Array(16)));
     const tk=await getKey(a,tokSalt);
     const tokenEnc=await encObj(tk,tokSalt,{t:token});
-    WR[ADM]=await wrapMake(a,dekRaw);PW=a;
+    WR[ADM]=await wrapMake(a,dekRaw);PW=a;if(SKjwk)SKW=await wrapSk(a);
     dirty=true;await save();
     const cfg={owner:CFG.owner,repo:CFG.repo,branch:CFG.branch,path:CFG.path,token:tokenEnc};
     const txt='window.HR_CONFIG = '+JSON.stringify(cfg,null,2)+';\n';
@@ -2198,12 +2320,14 @@ function start(){
   const mgr=role==='admin'||isMgr(me);
   const show=role==='admin'?['dash','att','emp','pay','pf','cal','appr','aud','set']:['my','req','mypay','prof'].concat(isMgr(me)?['cal','appr']:[]).filter(t=>!(t==='my'&&noAtt(eById(me)||{})));
   document.querySelectorAll('nav button').forEach(b=>{const v=show.includes(b.dataset.t);b.style.display=v?'':'none';b.parentElement.style.display=v?'':'none';});
+  if(mode==='demo'&&role==='admin'&&!SKkey)sigLoad(null);
   $('apprTab').textContent=role==='admin'?'Requests':'Approvals';$('apprH').textContent=role==='admin'?'Employee requests':'Team approvals';
   $('refreshBtn').style.display='';updApprBadge();
   $('who').textContent=role==='admin'?'HR / Admin':((eById(me)||{}).name||'')+' · '+me;
   if(dirty){setStatus('Unsaved changes…','');save();}else setStatus(mode==='demo'?'Demo mode':'Loaded ✓',mode==='demo'?'':'ok');
   {const h0=navHash();tab(h0&&show.includes(h0)?h0:show[0]);}
 }
+initVerify();
 })();
 </script>
 </body>
